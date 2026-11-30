@@ -78,7 +78,11 @@ def authorize_ticktick(client_id: Optional[str] = None, client_secret: Optional[
     print("Opening TickTick in your browser. Log in and click Allow.")
     print(f"If the browser does not open, visit:\n{url}\n")
     webbrowser.open(url)
-    code = _wait_for_code(state)
+    print("Waiting for TickTick (up to 5 minutes). Press Ctrl+C to cancel.")
+    try:
+        code = _wait_for_code(state)
+    except KeyboardInterrupt:
+        raise AdapterError("Authorization cancelled.") from None
 
     data = urllib.parse.urlencode({
         "code": code, "grant_type": "authorization_code",

@@ -13,13 +13,17 @@ from organizers_connector.models import Task
 # passed as arguments (argv), never pasted into the script text.
 _LIST = """
 function run(argv) {
+  // Bulk-read whole columns per list and filter here: much faster than
+  // asking Reminders to filter with whose(), which can take minutes.
   const app = Application('Reminders');
   const out = [];
   app.lists().forEach(l => {
-    const rs = l.reminders.whose({completed: false});
-    const ids = rs.id(), names = rs.name(), dues = rs.dueDate();
+    const rs = l.reminders;
+    const done = rs.completed();
+    if (!done.length || done.every(Boolean)) return;
+    const ids = rs.id(), names = rs.name(), dues = rs.dueDate(), list = l.name();
     for (let i = 0; i < ids.length; i++) {
-      out.push({id: ids[i], title: names[i], due: dues[i] ? dues[i].toISOString() : null, list: l.name()});
+      if (!done[i]) out.push({id: ids[i], title: names[i], due: dues[i] ? dues[i].toISOString() : null, list: list});
     }
   });
   return JSON.stringify(out);
@@ -51,6 +55,9 @@ def _osascript(script: str, *args: str) -> str:
                              capture_output=True, text=True, timeout=120)
     except FileNotFoundError as e:
         raise AdapterError("Apple Reminders works only on a Mac.") from e
+    except subprocess.TimeoutExpired as e:
+        raise AdapterError("Apple Reminders did not answer within 2 minutes. Check that Terminal "
+                           "is allowed in System Settings > Privacy & Security > Automation.") from e
     if res.returncode != 0:
         raise AdapterError(f"Apple Reminders error: {res.stderr.strip()[:300]}")
     return res.stdout.strip()

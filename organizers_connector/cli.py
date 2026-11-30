@@ -54,6 +54,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_list = sub.add_parser("list", help="Show active tasks from every configured app")
     p_list.add_argument("-v", "--verbose", action="store_true", help="Explain why apps are skipped")
+    p_list.add_argument("--only", choices=sorted(ADAPTERS), action="append",
+                        help="Read only this app (repeatable)")
 
     p_add = sub.add_parser("add", help="Add a task")
     p_add.add_argument("title")
@@ -76,10 +78,10 @@ def main(argv: Optional[List[str]] = None) -> int:
              "microsoft": auth.authorize_microsoft, "google": auth.authorize_google}[args.app]()
         elif args.command == "list":
             tasks = []
-            for a in _load(quiet=not args.verbose):
+            for a in _load(args.only, quiet=not args.verbose):
                 try:
                     tasks += a.list_tasks()
-                except AdapterError as e:  # one app failing must not hide the others
+                except Exception as e:  # one app failing must not hide the others
                     print(f"[{a.name}] error: {e}", file=sys.stderr)
             tasks.sort(key=lambda t: (t.due is None, t.due or "", t.title.lower()))
             for t in tasks:

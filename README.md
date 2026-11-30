@@ -17,7 +17,7 @@ Early stage. Built first for my own daily use.
 | Adapter  | Read tasks | Add task | Complete task | Notes |
 |----------|:----------:|:--------:|:-------------:|-------|
 | Todoist  | ✅ | ✅ | ✅ | Uses the official Todoist API v1 |
-| TickTick | planned | planned | planned | |
+| TickTick | ✅ | ✅ | ✅ | Official Open API; one-time OAuth setup, see below |
 | Any.do   | planned | planned | planned | |
 | Things   | planned | planned | planned | macOS only (no official web API) |
 
@@ -39,6 +39,17 @@ python -m organizers_connector done todoist:1234567890
 ```
 
 Every task is shown with an ID in the form `adapter:id`, so you always know where it lives.
+
+### Connecting TickTick (one time)
+
+TickTick uses OAuth, so you register your own free app once:
+
+1. Go to https://developer.ticktick.com, sign in and choose **Manage Apps** → **New App**.
+2. Set the **OAuth redirect URL** to `http://127.0.0.1:8765/callback`.
+3. Copy the app's **Client ID** and **Client Secret** into your `.env` (`TICKTICK_CLIENT_ID=` and `TICKTICK_CLIENT_SECRET=`).
+4. Run `python -m organizers_connector auth ticktick`, log in in the browser and click **Allow**.
+
+The token is saved in your local `.env`. The whole exchange happens between your computer and TickTick.
 
 ## Privacy and security
 

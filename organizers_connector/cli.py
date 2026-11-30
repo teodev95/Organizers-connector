@@ -47,8 +47,11 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     p_add = sub.add_parser("add", help="Add a task")
     p_add.add_argument("title")
-    p_add.add_argument("--due", help='Due date in natural language, e.g. "tomorrow"')
+    p_add.add_argument("--due", help='Due date: natural language for Todoist ("tomorrow"), YYYY-MM-DD for TickTick')
     p_add.add_argument("--to", default="todoist", choices=sorted(ADAPTERS), help="Target app")
+
+    p_auth = sub.add_parser("auth", help="One-time authorization for apps that need it")
+    p_auth.add_argument("app", choices=["ticktick"])
 
     p_done = sub.add_parser("done", help="Complete a task by its reference (adapter:id)")
     p_done.add_argument("ref")
@@ -57,7 +60,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     load_env_file()
 
     try:
-        if args.command == "list":
+        if args.command == "auth":
+            from organizers_connector.auth import authorize_ticktick
+            authorize_ticktick()
+        elif args.command == "list":
             tasks = [t for a in _load() for t in a.list_tasks()]
             tasks.sort(key=lambda t: (t.due is None, t.due or "", t.title.lower()))
             for t in tasks:

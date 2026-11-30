@@ -18,7 +18,7 @@ Early stage. Built first for my own daily use.
 |----------|:----------:|:--------:|:-------------:|-------|
 | Todoist  | ✅ | ✅ | ✅ | Uses the official Todoist API v1 |
 | TickTick | ✅ | ✅ | ✅ | Official Open API; one-time OAuth setup, see below |
-| Any.do   | planned | planned | planned | |
+| Any.do   | ✅ | ✅ | ❌ | Through Any.do's official MCP server; completing tasks from code is not allowed by Any.do |
 | Things   | planned | planned | planned | macOS only (no official web API) |
 
 ## Quick start
@@ -50,6 +50,16 @@ TickTick uses OAuth, so you register your own free app once:
 4. Run `python -m organizers_connector auth ticktick`, log in in the browser and click **Allow**.
 
 The token is saved in your local `.env`. The whole exchange happens between your computer and TickTick.
+
+### Connecting Any.do (one time)
+
+Any.do has no public REST API: its official MCP server is the supported way for code to reach your tasks. Just run:
+
+```bash
+python -m organizers_connector auth anydo
+```
+
+Log in in the browser and approve access. organizers-connector registers itself with Any.do automatically, and the token is saved in your local `.env` and renewed when it expires. New tasks go to your first Any.do list, or to the list named in `ANYDO_DEFAULT_LIST=` in `.env`.
 
 ## Privacy and security
 

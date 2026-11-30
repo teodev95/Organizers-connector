@@ -7,6 +7,7 @@ on 127.0.0.1, and the resulting token is saved in your local .env file.
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.server
 import json
 import os
@@ -103,3 +104,116 @@ def authorize_ticktick(client_id: Optional[str] = None, client_secret: Optional[
         raise AdapterError("TickTick did not return a token.")
     save_to_env("TICKTICK_TOKEN", token)
     print("TickTick connected. The token is saved in your local .env file.")
+
+
+# --- Any.do (official MCP server, OAuth 2.1 with PKCE) -----------------------
+
+ANYDO_MCP_URL = "https://mcp.any.do/mcp"
+ANYDO_METADATA = "https://mcp.any.do/.well-known/oauth-authorization-server"
+ANYDO_SCOPE = "access_anydo_data update_anydo_data"
+
+
+def _http_json(url: str, data: Optional[dict] = None, form: bool = False) -> dict:
+    if data is None:
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    elif form:
+        req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded",
+                                              "Accept": "application/json"})
+    else:
+        req = urllib.request.Request(url, data=json.dumps(data).encode(), method="POST",
+                                     headers={"Content-Type": "application/json",
+                                              "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raise AdapterError(f"Any.do authorization error {e.code}: "
+                           f"{e.read().decode(errors='replace')[:300]}") from e
+    except urllib.error.URLError as e:
+        raise AdapterError(f"Cannot reach Any.do: {e.reason}") from e
+
+
+def _save_anydo_tokens(tokens: dict) -> None:
+    if not tokens.get("access_token"):
+        raise AdapterError("Any.do did not return a token.")
+    save_to_env("ANYDO_TOKEN", tokens["access_token"])
+    os.environ["ANYDO_TOKEN"] = tokens["access_token"]
+    if tokens.get("refresh_token"):
+        save_to_env("ANYDO_REFRESH_TOKEN", tokens["refresh_token"])
+        os.environ["ANYDO_REFRESH_TOKEN"] = tokens["refresh_token"]
+
+
+def authorize_anydo() -> None:
+    meta = _http_json(ANYDO_METADATA)
+
+    # Register this copy of organizers-connector as a public client (no secret).
+    client_id = os.environ.get("ANYDO_CLIENT_ID")
+    if not client_id:
+        reg = _http_json(meta["registration_endpoint"], {
+            "client_name": "organizers-connector",
+            "redirect_uris": [REDIRECT_URI],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+            "scope": ANYDO_SCOPE,
+        })
+        client_id = reg["client_id"]
+        save_to_env("ANYDO_CLIENT_ID", client_id)
+        os.environ["ANYDO_CLIENT_ID"] = client_id
+
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    state = secrets.token_urlsafe(16)
+    url = meta["authorization_endpoint"] + "?" + urllib.parse.urlencode({
+        "response_type": "code", "client_id": client_id, "redirect_uri": REDIRECT_URI,
+        "scope": ANYDO_SCOPE, "state": state, "code_challenge": challenge,
+        "code_challenge_method": "S256", "resource": ANYDO_MCP_URL,
+    })
+    print("Opening Any.do in your browser. Log in and approve access.")
+    print(f"If the browser does not open, visit:\n{url}\n")
+    webbrowser.open(url)
+    print("Waiting for Any.do (up to 5 minutes). Press Ctrl+C to cancel.")
+    try:
+        code = _wait_for_code(state)
+    except KeyboardInterrupt:
+        raise AdapterError("Authorization cancelled.") from None
+
+    tokens = _http_json(meta["token_endpoint"], {
+        "grant_type": "authorization_code", "code": code, "redirect_uri": REDIRECT_URI,
+        "client_id": client_id, "code_verifier": verifier, "resource": ANYDO_MCP_URL,
+    }, form=True)
+    _save_anydo_tokens(tokens)
+    print("Any.do connected. The token is saved in your local .env file.")
+
+
+def _refresh_anydo() -> None:
+    refresh, client_id = os.environ.get("ANYDO_REFRESH_TOKEN"), os.environ.get("ANYDO_CLIENT_ID")
+    if not refresh or not client_id:
+        raise AdapterError("Any.do session expired: run 'python3 -m organizers_connector auth anydo'.")
+    meta = _http_json(ANYDO_METADATA)
+    _save_anydo_tokens(_http_json(meta["token_endpoint"], {
+        "grant_type": "refresh_token", "refresh_token": refresh,
+        "client_id": client_id, "resource": ANYDO_MCP_URL,
+    }, form=True))
+
+
+class _RefreshingClient:
+    """MCP client that renews the Any.do token once if it has expired."""
+
+    def __init__(self):
+        from organizers_connector.mcp_client import MCPClient
+        self._client = MCPClient(ANYDO_MCP_URL, lambda: os.environ["ANYDO_TOKEN"])
+
+    def call_tool(self, name, arguments):
+        from organizers_connector.mcp_client import Unauthorized
+        try:
+            return self._client.call_tool(name, arguments)
+        except Unauthorized:
+            _refresh_anydo()
+            self._client.connect()
+            return self._client.call_tool(name, arguments)
+
+
+def anydo_client() -> _RefreshingClient:
+    return _RefreshingClient()

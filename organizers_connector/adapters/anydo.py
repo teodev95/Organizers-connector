@@ -11,6 +11,13 @@ from organizers_connector.models import Task
 MCP_URL = "https://mcp.any.do/mcp"
 
 
+def _unwrap(result: Any) -> Any:
+    """Any.do may wrap tool results as {"message": ..., "data": ...}."""
+    while isinstance(result, dict) and "data" in result and "items" not in result:
+        result = result["data"]
+    return result
+
+
 class AnyDoAdapter(Adapter):
     """Adapter for Any.do, through Any.do's official MCP server.
 
@@ -51,7 +58,9 @@ class AnyDoAdapter(Adapter):
             args: Dict[str, Any] = {"limit": 100}
             if cursor:
                 args["cursor"] = cursor
-            page = self._client.call_tool("get_tasks", args) or {}
+            page = _unwrap(self._client.call_tool("get_tasks", args)) or {}
+            if isinstance(page, list):  # unpaged list of tasks
+                page = {"items": page}
             for item in page.get("items", []):
                 task = self._to_task(item)
                 if not task.completed:
@@ -61,7 +70,7 @@ class AnyDoAdapter(Adapter):
                 return tasks
 
     def _list_id(self) -> str:
-        lists = self._client.call_tool("get_lists", {}) or []
+        lists = _unwrap(self._client.call_tool("get_lists", {})) or []
         if not lists:
             raise AdapterError("No Any.do lists found.")
         if self.default_list:
@@ -82,7 +91,7 @@ class AnyDoAdapter(Adapter):
             if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
                 raise AdapterError("For Any.do, give the due date as YYYY-MM-DD, e.g. 2026-12-15.")
             task["datetime"] = f"{due}T09:00:00"  # 9:00 in your Any.do time zone
-        created = self._client.call_tool("create_personal_tasks", {"tasks": [task]})
+        created = _unwrap(self._client.call_tool("create_personal_tasks", {"tasks": [task]}))
         item = created[0] if isinstance(created, list) and created else task
         return self._to_task(item)
 

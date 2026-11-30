@@ -52,6 +52,21 @@ class AnyDoAdapterTest(unittest.TestCase):
                          ("L2", "Call", "unchecked", "2026-12-15T09:00:00"))
         self.assertEqual(task.ref, "anydo:new")
 
+    def test_wrapped_message_data_response(self):
+        class Client:
+            def call_tool(self, name, args):
+                return {"message": "ok", "data": {"items": [
+                    {"task_id": "w", "title": "W", "status": "unchecked"}], "next_cursor": None}}
+
+        self.assertEqual([t.ref for t in AnyDoAdapter(client=Client()).list_tasks()], ["anydo:w"])
+
+    def test_wrapped_list_response(self):
+        class Client:
+            def call_tool(self, name, args):
+                return {"message": "ok", "data": [{"task_id": "z", "title": "Z", "status": "unchecked"}]}
+
+        self.assertEqual([t.ref for t in AnyDoAdapter(client=Client()).list_tasks()], ["anydo:z"])
+
     def test_complete_is_not_supported(self):
         with self.assertRaises(AdapterError):
             AnyDoAdapter(client=FakeClient({})).complete_task("x")

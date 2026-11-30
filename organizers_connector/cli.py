@@ -28,14 +28,23 @@ def load_env_file(path: Path = Path(".env")) -> None:
             os.environ.setdefault(key, value)
 
 
-def _load(names: Optional[List[str]] = None):
-    """Instantiate the requested adapters, skipping those not configured."""
-    adapters = []
+def _load(names: Optional[List[str]] = None, quiet: bool = False):
+    """Instantiate the requested adapters, skipping those not configured.
+
+    With quiet=True, apps that are simply not connected are listed in one
+    short line instead of one message each.
+    """
+    adapters, missing = [], []
     for name in names or list(ADAPTERS):
         try:
             adapters.append(ADAPTERS[name]())
         except AdapterError as e:
-            print(f"[{name}] skipped: {e}", file=sys.stderr)
+            if quiet:
+                missing.append(name)
+            else:
+                print(f"[{name}] skipped: {e}", file=sys.stderr)
+    if missing:
+        print(f"Not connected: {', '.join(missing)} (run with -v for details)", file=sys.stderr)
     return adapters
 
 
@@ -43,15 +52,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="organizers-connector", description="One inbox for all your task apps.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("list", help="Show active tasks from every configured app")
+    p_list = sub.add_parser("list", help="Show active tasks from every configured app")
+    p_list.add_argument("-v", "--verbose", action="store_true", help="Explain why apps are skipped")
 
     p_add = sub.add_parser("add", help="Add a task")
     p_add.add_argument("title")
-    p_add.add_argument("--due", help='Due date: natural language for Todoist ("tomorrow"), YYYY-MM-DD for TickTick and Any.do')
+    p_add.add_argument("--due", help='Due date: natural language for Todoist ("tomorrow"), YYYY-MM-DD for the other apps')
     p_add.add_argument("--to", default="todoist", choices=sorted(ADAPTERS), help="Target app")
 
     p_auth = sub.add_parser("auth", help="One-time authorization for apps that need it")
-    p_auth.add_argument("app", choices=["ticktick", "anydo"])
+    p_auth.add_argument("app", choices=["ticktick", "anydo", "microsoft", "google"])
 
     p_done = sub.add_parser("done", help="Complete a task by its reference (adapter:id)")
     p_done.add_argument("ref")
@@ -61,10 +71,16 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     try:
         if args.command == "auth":
-            from organizers_connector.auth import authorize_anydo, authorize_ticktick
-            authorize_anydo() if args.app == "anydo" else authorize_ticktick()
+            from organizers_connector import auth
+            {"ticktick": auth.authorize_ticktick, "anydo": auth.authorize_anydo,
+             "microsoft": auth.authorize_microsoft, "google": auth.authorize_google}[args.app]()
         elif args.command == "list":
-            tasks = [t for a in _load() for t in a.list_tasks()]
+            tasks = []
+            for a in _load(quiet=not args.verbose):
+                try:
+                    tasks += a.list_tasks()
+                except AdapterError as e:  # one app failing must not hide the others
+                    print(f"[{a.name}] error: {e}", file=sys.stderr)
             tasks.sort(key=lambda t: (t.due is None, t.due or "", t.title.lower()))
             for t in tasks:
                 print(f"{(t.due or '-'):<10}  {t.title}  [{t.ref}]")

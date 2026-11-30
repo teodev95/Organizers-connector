@@ -2,7 +2,7 @@
 
 One inbox for all your task apps.
 
-organizers-connector is an open-source personal organizer that sits on top of the task apps you already use (Todoist, TickTick, Any.do, Things and others) instead of replacing them. Each app is connected through a small, pluggable **adapter**, so you can see all your tasks in one place, capture once, and decide where each item should live.
+organizers-connector is an open-source personal organizer that sits on top of the task apps you already use (Todoist, TickTick, Any.do, Notion, Apple Reminders, Microsoft To Do, Google Tasks and others) instead of replacing them. Each app is connected through a small, pluggable **adapter**, so you can see all your tasks in one place, capture once, and decide where each item should live.
 
 Your data stays local, open and portable. No paid automation service in the middle.
 
@@ -19,6 +19,10 @@ Early stage. Built first for my own daily use.
 | Todoist  | ✅ | ✅ | ✅ | Uses the official Todoist API v1 |
 | TickTick | ✅ | ✅ | ✅ | Official Open API; one-time OAuth setup, see below |
 | Any.do   | ✅ | ✅ | ❌ | Through Any.do's official MCP server; completing tasks from code is not allowed by Any.do |
+| Notion   | ✅ | ✅ | ✅ | Any database with a title, a checkbox and a date property |
+| Apple Reminders | ✅ | ✅ | ✅ | macOS only; syncs to iPhone through iCloud |
+| Microsoft To Do | ✅ | ✅ | ✅ | Official Microsoft Graph API |
+| Google Tasks | ✅ | ✅ | ✅ | Official Google Tasks API |
 | Things   | planned | planned | planned | macOS only (no official web API) |
 
 ## Quick start
@@ -33,7 +37,7 @@ cd organizers-connector
 cp .env.example .env
 # then open .env and paste your Todoist token after TODOIST_TOKEN=
 
-python -m organizers_connector list
+python -m organizers_connector list      # add -v to see why an app is skipped
 python -m organizers_connector add "Buy milk" --due "tomorrow"
 python -m organizers_connector done todoist:1234567890
 ```
@@ -60,6 +64,34 @@ python -m organizers_connector auth anydo
 ```
 
 Log in in the browser and approve access. organizers-connector registers itself with Any.do automatically, and the token is saved in your local `.env` and renewed when it expires. New tasks go to your first Any.do list, or to the list named in `ANYDO_DEFAULT_LIST=` in `.env`.
+
+### Connecting Notion
+
+1. Go to https://www.notion.so/profile/integrations, create an **internal integration** and copy its secret into `.env` as `NOTION_TOKEN=`.
+2. Open your tasks database in Notion → **⋯** → **Connections** → add your integration. The integration sees only the pages you share with it.
+3. Copy the database ID (the 32-character code in its link) into `.env` as `NOTION_TASKS_DATABASE=`.
+
+The database needs a title property, a checkbox and a date. If yours use other names than `Name`, `Done` and `Due`, set `NOTION_TITLE_PROPERTY`, `NOTION_DONE_PROPERTY` and `NOTION_DUE_PROPERTY`.
+
+### Connecting Apple Reminders (Mac only)
+
+Nothing to set up. The first time, macOS asks whether Terminal may control Reminders: click **OK**. New reminders go to your default list.
+
+### Connecting Microsoft To Do
+
+1. At https://entra.microsoft.com → **App registrations** → **New registration**: any name, supported account types *"Accounts in any organizational directory and personal Microsoft accounts"*, no redirect URI.
+2. In the new app: **Authentication** → enable **Allow public client flows** → Save.
+3. Copy the **Application (client) ID** into `.env` as `MSTODO_CLIENT_ID=`.
+4. Run `python -m organizers_connector auth microsoft` and enter the code shown in the Terminal.
+
+### Connecting Google Tasks
+
+1. At https://console.cloud.google.com create a project and enable the **Google Tasks API**.
+2. **OAuth consent screen**: type *External*, add yourself as a **test user**.
+3. **Credentials** → **Create credentials** → **OAuth client ID** → type **Desktop app**. Copy the client ID and secret into `.env` as `GOOGLE_CLIENT_ID=` and `GOOGLE_CLIENT_SECRET=`.
+4. Run `python -m organizers_connector auth google`.
+
+Note: while the Google app is in *testing* mode, Google may ask you to sign in again about once a week.
 
 ## Privacy and security
 

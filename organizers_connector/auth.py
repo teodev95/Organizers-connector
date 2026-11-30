@@ -221,3 +221,101 @@ class _RefreshingClient:
 
 def anydo_client() -> _RefreshingClient:
     return _RefreshingClient()
+
+
+# --- Microsoft To Do (device code flow: no local web server needed) ----------
+
+MS_AUTHORITY = "https://login.microsoftonline.com/common/oauth2/v2.0"
+MS_SCOPE = "Tasks.ReadWrite offline_access"
+
+
+def authorize_microsoft() -> None:
+    import time
+    from organizers_connector.http import HTTPError, request_json
+    client_id = os.environ.get("MSTODO_CLIENT_ID")
+    if not client_id:
+        raise AdapterError("Add MSTODO_CLIENT_ID to your .env first (see the README).")
+    dc = request_json("POST", f"{MS_AUTHORITY}/devicecode",
+                      form={"client_id": client_id, "scope": MS_SCOPE}, service="Microsoft")
+    print(dc.get("message") or f"Open {dc['verification_uri']} and enter the code {dc['user_code']}")
+    webbrowser.open(dc["verification_uri"])
+    deadline = time.time() + int(dc.get("expires_in", 900))
+    interval = int(dc.get("interval", 5))
+    while time.time() < deadline:
+        time.sleep(interval)
+        try:
+            tokens = request_json("POST", f"{MS_AUTHORITY}/token", form={
+                "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+                "client_id": client_id, "device_code": dc["device_code"]}, service="Microsoft")
+        except HTTPError as e:
+            if "authorization_pending" in str(e):
+                continue
+            if "slow_down" in str(e):
+                interval += 5
+                continue
+            raise
+        save_to_env("MSTODO_TOKEN", tokens["access_token"])
+        if tokens.get("refresh_token"):
+            save_to_env("MSTODO_REFRESH_TOKEN", tokens["refresh_token"])
+        print("Microsoft To Do connected. The token is saved in your local .env file.")
+        return
+    raise AdapterError("The code expired before sign-in was completed. Run the command again.")
+
+
+def microsoft_session():
+    from organizers_connector.http import OAuthSession, request_json
+
+    def refresh(rt: str) -> dict:
+        return request_json("POST", f"{MS_AUTHORITY}/token", service="Microsoft", form={
+            "grant_type": "refresh_token", "refresh_token": rt, "scope": MS_SCOPE,
+            "client_id": os.environ.get("MSTODO_CLIENT_ID", "")})
+    return OAuthSession("MSTODO", "Microsoft To Do", refresh)
+
+
+# --- Google Tasks (desktop-app OAuth with PKCE) ------------------------------
+
+GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
+GOOGLE_SCOPE = "https://www.googleapis.com/auth/tasks"
+GOOGLE_REDIRECT = f"http://127.0.0.1:{REDIRECT_PORT}"
+
+
+def authorize_google() -> None:
+    from organizers_connector.http import request_json
+    cid, secret = os.environ.get("GOOGLE_CLIENT_ID"), os.environ.get("GOOGLE_CLIENT_SECRET")
+    if not cid or not secret:
+        raise AdapterError("Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to your .env first "
+                           "(see the README).")
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    state = secrets.token_urlsafe(16)
+    url = GOOGLE_AUTH + "?" + urllib.parse.urlencode({
+        "client_id": cid, "redirect_uri": GOOGLE_REDIRECT, "response_type": "code",
+        "scope": GOOGLE_SCOPE, "state": state, "code_challenge": challenge,
+        "code_challenge_method": "S256", "access_type": "offline", "prompt": "consent"})
+    print("Opening Google in your browser. Choose your account and allow access.")
+    print(f"If the browser does not open, visit:\n{url}\n")
+    webbrowser.open(url)
+    print("Waiting for Google (up to 5 minutes). Press Ctrl+C to cancel.")
+    try:
+        code = _wait_for_code(state)
+    except KeyboardInterrupt:
+        raise AdapterError("Authorization cancelled.") from None
+    tokens = request_json("POST", GOOGLE_TOKEN, service="Google", form={
+        "code": code, "client_id": cid, "client_secret": secret, "redirect_uri": GOOGLE_REDIRECT,
+        "grant_type": "authorization_code", "code_verifier": verifier})
+    save_to_env("GOOGLE_TOKEN", tokens["access_token"])
+    if tokens.get("refresh_token"):
+        save_to_env("GOOGLE_REFRESH_TOKEN", tokens["refresh_token"])
+    print("Google Tasks connected. The token is saved in your local .env file.")
+
+
+def google_session():
+    from organizers_connector.http import OAuthSession, request_json
+
+    def refresh(rt: str) -> dict:
+        return request_json("POST", GOOGLE_TOKEN, service="Google", form={
+            "grant_type": "refresh_token", "refresh_token": rt,
+            "client_id": os.environ.get("GOOGLE_CLIENT_ID", ""),
+            "client_secret": os.environ.get("GOOGLE_CLIENT_SECRET", "")})
+    return OAuthSession("GOOGLE", "Google Tasks", refresh)

@@ -19,6 +19,7 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 
+from organizers_connector import USER_AGENT
 from organizers_connector.adapters.base import AdapterError
 
 TICKTICK_AUTHORIZE = "https://ticktick.com/oauth/authorize"
@@ -116,14 +117,17 @@ ANYDO_SCOPE = "access_anydo_data update_anydo_data"
 def _http_json(url: str, data: Optional[dict] = None, form: bool = False) -> dict:
     if data is None:
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        req.add_header("User-Agent", USER_AGENT)
     elif form:
         req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded",
                                               "Accept": "application/json"})
+        req.add_header("User-Agent", USER_AGENT)
     else:
         req = urllib.request.Request(url, data=json.dumps(data).encode(), method="POST",
                                      headers={"Content-Type": "application/json",
                                               "Accept": "application/json"})
+        req.add_header("User-Agent", USER_AGENT)
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.loads(resp.read() or b"{}")

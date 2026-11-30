@@ -11,6 +11,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Dict, Optional
 
+from organizers_connector import USER_AGENT
 from organizers_connector.adapters.base import AdapterError
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -46,6 +47,7 @@ class MCPClient:
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
             "MCP-Protocol-Version": PROTOCOL_VERSION,
+            "User-Agent": USER_AGENT,
         }
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id

@@ -29,8 +29,9 @@ Requires Python 3.9 or newer. No external dependencies.
 git clone https://github.com/teodev95/organizers-connector.git
 cd organizers-connector
 
-# Your personal token: Todoist → Settings → Integrations → Developer
-export TODOIST_TOKEN="your-token-here"
+# Put your personal token in a local .env file (never committed)
+cp .env.example .env
+# then open .env and paste your Todoist token after TODOIST_TOKEN=
 
 python -m organizers_connector list
 python -m organizers_connector add "Buy milk" --due "tomorrow"
@@ -38,6 +39,13 @@ python -m organizers_connector done todoist:1234567890
 ```
 
 Every task is shown with an ID in the form `adapter:id`, so you always know where it lives.
+
+## Privacy and security
+
+- **Your tokens stay on your computer.** They are read from a local `.env` file or from environment variables. `.env` is listed in `.gitignore`, so git never publishes it.
+- **Your tasks stay on your computer.** organizers-connector talks directly to each app's official API. There is no server in the middle, no analytics, no telemetry.
+- **Nothing is stored.** Tasks are fetched when you run a command and printed on screen; nothing is written to disk.
+- If a token is ever exposed, revoke it from the app's settings and create a new one.
 
 ## Writing a new adapter
 

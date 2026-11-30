@@ -9,13 +9,16 @@ from typing import List, Optional
 from organizers_connector.adapters import ADAPTERS, AdapterError
 
 
-def load_env_file(path: Path = Path(".env")) -> None:
+def load_env_file(path: Optional[Path] = None) -> None:
     """Load KEY=value lines from a local .env file into the environment.
 
     The .env file holds your personal tokens. It is listed in .gitignore,
     so it never ends up in the repository. Variables already set in the
     environment take precedence.
     """
+    if path is None:
+        from organizers_connector import default_env_path
+        path = default_env_path()
     if not path.is_file():
         return
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -48,6 +51,29 @@ def _load(names: Optional[List[str]] = None, quiet: bool = False):
     return adapters
 
 
+def install_claude_desktop(config: Optional[Path] = None) -> Path:
+    """Add organizers-connector to the Claude desktop app's MCP servers.
+
+    Keeps every other server already configured and saves a backup first.
+    """
+    import json
+    import shutil
+    config = config or Path.home() / "Library/Application Support/Claude/claude_desktop_config.json"
+    data = {}
+    if config.exists():
+        shutil.copy2(config, config.with_suffix(".json.bak"))
+        data = json.loads(config.read_text(encoding="utf-8") or "{}")
+    project = Path(__file__).resolve().parent.parent
+    data.setdefault("mcpServers", {})["organizers-connector"] = {
+        "command": sys.executable,
+        "args": ["-m", "organizers_connector.mcp_server"],
+        "env": {"PYTHONPATH": str(project)},
+    }
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return config
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="organizers-connector", description="One inbox for all your task apps.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -65,6 +91,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_auth = sub.add_parser("auth", help="One-time authorization for apps that need it")
     p_auth.add_argument("app", choices=["ticktick", "anydo", "microsoft", "google"])
 
+    sub.add_parser("install-claude", help="Add organizers-connector to the Claude desktop app (MCP)")
+
     p_done = sub.add_parser("done", help="Complete a task by its reference (adapter:id)")
     p_done.add_argument("ref")
 
@@ -72,6 +100,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     load_env_file()
 
     try:
+        if args.command == "install-claude":
+            path = install_claude_desktop()
+            print(f"Added to {path}. Quit and reopen the Claude desktop app to use it.")
+            return 0
         if args.command == "auth":
             from organizers_connector import auth
             {"ticktick": auth.authorize_ticktick, "anydo": auth.authorize_anydo,

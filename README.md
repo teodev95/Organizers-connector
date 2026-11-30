@@ -93,10 +93,25 @@ Nothing to set up. The first time, macOS asks whether Terminal may control Remin
 
 Note: while the Google app is in *testing* mode, Google may ask you to sign in again about once a week.
 
+## Use it from Claude (MCP server)
+
+organizers-connector is also a local **MCP server**, so an AI client such as the Claude desktop app can read and manage the tasks of all your connected apps through one connector. For example: *"what do I have due this week?"* or *"add 'renew SIUMB membership' to Todoist and TickTick for Friday"*.
+
+```bash
+python -m organizers_connector install-claude
+```
+
+Then quit and reopen the Claude desktop app. The command adds one entry to Claude's configuration, keeps any other servers you have, and saves a backup (`claude_desktop_config.json.bak`).
+
+Tools offered: `list_apps`, `list_tasks`, `add_task` (to one or more apps at once), `complete_task`.
+
+The server runs on your computer, started by the Claude app, and opens no network port. Note that **the tasks the AI reads are sent to the AI provider** as part of the conversation, like anything else you share in a chat.
+
 ## Privacy and security
 
 - **Your tokens stay on your computer.** They are read from a local `.env` file or from environment variables. `.env` is listed in `.gitignore`, so git never publishes it.
 - **Your tasks stay on your computer.** organizers-connector talks directly to each app's official API. There is no server in the middle, no analytics, no telemetry.
+- **When used through an AI client**, the tasks the AI reads become part of that conversation with the AI provider. The tokens never do.
 - **Nothing is stored.** Tasks are fetched when you run a command and printed on screen; nothing is written to disk.
 - If a token is ever exposed, revoke it from the app's settings and create a new one.
 

@@ -29,8 +29,11 @@ REDIRECT_URI = f"http://127.0.0.1:{REDIRECT_PORT}/callback"
 SCOPE = "tasks:read tasks:write"
 
 
-def save_to_env(key: str, value: str, path: Path = Path(".env")) -> None:
+def save_to_env(key: str, value: str, path: Optional[Path] = None) -> None:
     """Set KEY=value in the local .env file, keeping the other lines."""
+    if path is None:
+        from organizers_connector import default_env_path
+        path = default_env_path()
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     lines = [l for l in lines if not l.strip().startswith(f"{key}=")]
     lines.append(f"{key}={value}")
